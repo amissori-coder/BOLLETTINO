@@ -1191,10 +1191,12 @@ const SEED_DATI_FISSI = {
   ],
   grandiUfficiali: [
     {nome: "ASTORINO ALESSANDRO", loggia: "CONOSCENZA NR. 1432 OR. DI ROMA", nomina: "GRAN SOVRINTENDENTE"},
+    {nome: "TUDERTI ADRIANO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN BIBLIOTECARIO AGGIUNTO"}
+  ],
+  granConsiglieri: [
     {nome: "DE BOSI MAURO", loggia: "TRADIZIONE E SCIENZA NR. 1123 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE AGLI AFFARI INTERNI"},
     {nome: "DELLI SANTI GIANCARLO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE AGLI AFFARI ESTERNI"},
-    {nome: "FEDERICO FABIO", loggia: "ITALIA - TORRIGIANI NR. 170 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE ALLA GIUSTIZIA MASSONICA"},
-    {nome: "TUDERTI ADRIANO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN BIBLIOTECARIO AGGIUNTO"}
+    {nome: "FEDERICO FABIO", loggia: "ITALIA - TORRIGIANI NR. 170 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE ALLA GIUSTIZIA MASSONICA"}
   ],
   consiglioOrdine: [
     {consigliere: "BERTUCCI BRUNO", loggia: "GIUSTIZIA E LIBERTÀ - MARIO SESSA NR. 767", oriente: "ROMA"},
@@ -1235,6 +1237,7 @@ const SEED_DATI_FISSI = {
     {key: "tribunaleCircoscrizionale", titolo: "TRIBUNALE CIRCOSCRIZIONALE",             colore: "#8EC898", coloreHead: "#D9E5F2", attiva: true},
     {key: "granDignitario",            titolo: "GRAN DIGNITARIO",                        colore: "#8EC898", coloreHead: "#D9E5F2", attiva: true},
     {key: "grandiUfficiali",           titolo: "GRANDI UFFICIALI",                       colore: "#8EC898", coloreHead: "#D9E5F2", attiva: true},
+    {key: "granConsiglieri",           titolo: "GRAN CONSIGLIERI",                       colore: "#8EC898", coloreHead: "#D9E5F2", attiva: true},
     {key: "corteCentrale",             titolo: "CORTE CENTRALE",                         colore: "#C9E2CD", coloreHead: "#D9E5F2", attiva: true},
     {key: "collegioRevisori",          titolo: "COLLEGIO DEI GRANDI ARCHITETTI REVISORI", colore: "#C9E2CD", coloreHead: "#D9E5F2", attiva: true},
     {key: "garantiAmicizia",           titolo: "GARANTI DI AMICIZIA",                    colore: "#C9E2CD", coloreHead: "#D9E5F2", attiva: true},
@@ -2299,8 +2302,8 @@ const PREFISSO_STORICO = "storico:";
 // (sezioniReport, intestazioneColore, intestazione, firmeBollettino): sono
 // impaginazione, non dati che cambiano di mese in mese.
 const SEZIONI_STORICIZZATE = ["maestriVenerabili", "ispettoriCircoscrizionali",
-  "tribunaleCircoscrizionale", "granDignitario", "grandiUfficiali", "corteCentrale",
-  "collegioRevisori", "garantiAmicizia", "consiglioOrdine"];
+  "tribunaleCircoscrizionale", "granDignitario", "grandiUfficiali", "granConsiglieri",
+  "corteCentrale", "collegioRevisori", "garantiAmicizia", "consiglioOrdine"];
 
 // "Database vuoto" non si può decidere contando le chiavi: lo storico ne
 // aggiunge di proprie e un conteggio > 0 con le sezioni mancanti (o viceversa)
@@ -2348,11 +2351,22 @@ function decorrenzaCorrente(sezione) {
   return v.length ? v[v.length - 1].da : null;
 }
 
+// Una sezione aggiunta al codice dopo che il database è stato popolato non ha
+// né documento né storico. Il suo seed NON va usato come dato: varrebbe per
+// tutti i mesi, anche quelli passati in cui la sezione non esisteva, e i nomi
+// che contiene stanno ancora in un'altra sezione (es. Gran Consiglieri, nati
+// da Grandi Ufficiali), quindi si stamperebbero due volte. Finché qualcuno non
+// la salva con una decorrenza, la sezione è vuota.
+function sezioneAssenteDalDatabase(sezione) {
+  return datiFissiPresenti() && state.datiFissi[sezione] === undefined && versioniSezione(sezione).length === 0;
+}
+
 // Il valore "di oggi" di una sezione: la versione più recente se esiste,
 // altrimenti il documento a chiave semplice e infine il seed.
 function valoreCorrenteSezione(sezione) {
   const v = versioniSezione(sezione);
   if (v.length) return v[v.length - 1].valore;
+  if (sezioneAssenteDalDatabase(sezione)) return [];
   return state.datiFissi[sezione] || SEED_DATI_FISSI[sezione] || [];
 }
 
@@ -2361,7 +2375,10 @@ function valoreCorrenteSezione(sezione) {
 // più antica registrata si usa quella, che è il dato di partenza.
 function datiSezionePerPeriodo(sezione, periodo) {
   const v = versioniSezione(sezione);
-  if (!v.length) return state.datiFissi[sezione] || SEED_DATI_FISSI[sezione] || [];
+  if (!v.length) {
+    if (sezioneAssenteDalDatabase(sezione)) return [];
+    return state.datiFissi[sezione] || SEED_DATI_FISSI[sezione] || [];
+  }
   const p = normalizzaPeriodo(periodo) || periodoCorrente();
   for (let i = v.length - 1; i >= 0; i--) if (v[i].da <= p) return v[i].valore;
   return v[0].valore;
@@ -4992,6 +5009,7 @@ function renderTabDatiFissi(tab) {
           </div>` : ''}
       </div>
 
+      ${riquadroSpostaGranConsiglieri(tab)}
       <div class="card">
         <div class="flex-between mb-2" style="flex-wrap:wrap;gap:8px;">
           <h3 style="margin:0">${getTitoloSezione(tab)} <small class="text-muted" style="font-weight:400">(${listaFiltrata.length}${listaFiltrata.length !== lista.length ? '/' + lista.length : ''} voci)</small></h3>
@@ -5200,6 +5218,100 @@ async function cancellaDecorrenzaDatiFissi(sezione, decorrenza) {
   }
 }
 
+/* ------------------------------------------------------------
+   GRAN CONSIGLIERI: nascita della sezione da Grandi Ufficiali
+   I Gran Consiglieri stavano nella tabella dei Grandi Ufficiali. Spostarli
+   cambia due sezioni storicizzate insieme e con la stessa decorrenza: da
+   quel mese i Grandi Ufficiali perdono quelle righe e i Gran Consiglieri le
+   acquistano; i mesi precedenti continuano a stampare la tabella com'era.
+   Si scrive solo da un pulsante, dopo conferma, e solo con
+   salvaSezioneStorica(), come ogni altra modifica alle cariche.
+   ------------------------------------------------------------ */
+function righeGranConsiglieri(righe) {
+  return (righe || []).filter(r => /GRAN\s+CONSIGLIERE/i.test(r.nomina || ""));
+}
+
+function riquadroSpostaGranConsiglieri(tab) {
+  if (tab !== "granConsiglieri" || !sezioneAssenteDalDatabase("granConsiglieri")) return "";
+  const daSpostare = righeGranConsiglieri(valoreCorrenteSezione("grandiUfficiali"));
+  if (!daSpostare.length) return "";
+  return `
+    <div class="card" style="border-color:var(--accent);background:var(--accent-soft);">
+      <h3 style="margin-top:0">Sposta i Gran Consiglieri dai Grandi Ufficiali</h3>
+      <p style="font-size:13px;margin:6px 0 10px">
+        Nella tabella dei Grandi Ufficiali ci sono ${daSpostare.length} Gran Consiglieri:
+        <strong>${daSpostare.map(r => escapeHtml(r.nome || "")).join(", ")}</strong>.
+        Il pulsante li toglie dai Grandi Ufficiali e li mette in questa tabella, a partire dal mese che sceglierai.
+      </p>
+      <button class="btn btn-primary btn-sm" onclick="chiediSpostamentoGranConsiglieri()">Sposta in Gran Consiglieri…</button>
+    </div>`;
+}
+
+function chiediSpostamentoGranConsiglieri() {
+  if (state.datiFissiBozza.grandiUfficiali !== undefined || state.datiFissiBozza.granConsiglieri !== undefined) {
+    toast("Ci sono modifiche non salvate su Grandi Ufficiali o Gran Consiglieri: salvale o annullale prima", "warning");
+    return;
+  }
+  const proposta = periodoCorrente();
+  openModal(`
+    <div class="modal-header"><h3>Da quando valgono i Gran Consiglieri?</h3></div>
+    <div class="modal-body">
+      <p class="text-muted" style="font-size:13px">
+        Dal mese scelto i bollettini stamperanno la tabella <strong>Gran Consiglieri</strong> e i Grandi Ufficiali senza quei nomi.
+        I bollettini dei mesi precedenti restano come prima: Grandi Ufficiali completi e nessuna tabella Gran Consiglieri.
+      </p>
+      <div class="flex gap-2" style="align-items:center;margin-top:12px;">
+        ${selectPeriodo('dfDecorrenzaGC', proposta, 'impostaDecorrenzaScelta')}
+      </div>
+    </div>
+    <div class="modal-footer flex gap-2" style="justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+      <button class="btn btn-primary" onclick="confermaSpostamentoGranConsiglieri()">Sposta</button>
+    </div>
+  `);
+  state._decorrenzaScelta = proposta;
+}
+
+async function confermaSpostamentoGranConsiglieri() {
+  const da = normalizzaPeriodo(state._decorrenzaScelta);
+  if (!da) { toast("Decorrenza non valida", "error"); return; }
+  // Una versione dei Grandi Ufficiali successiva al mese scelto conterrebbe
+  // ancora i Gran Consiglieri e dal suo mese li stamperebbe di nuovo.
+  const ultima = decorrenzaCorrente("grandiUfficiali");
+  if (ultima && ultima !== DECORRENZA_INIZIALE && da < ultima) {
+    toast(`I Grandi Ufficiali hanno già una versione da ${etichettaPeriodo(ultima)}: scegli quel mese o uno successivo`, "error");
+    return;
+  }
+  const righeUfficiali = datiSezionePerPeriodo("grandiUfficiali", da);
+  const consiglieri = righeGranConsiglieri(righeUfficiali);
+  if (!consiglieri.length) { toast("Nessun Gran Consigliere da spostare in quel mese", "warning"); return; }
+  const restanti = righeUfficiali.filter(r => !consiglieri.includes(r));
+  const sostituisce = versioniSezione("grandiUfficiali").some(v => v.da === da);
+  if (!confirm(
+    `Da ${etichettaPeriodo(da)}:\n\n` +
+    `GRANDI UFFICIALI: ${restanti.map(r => r.nome).join(", ") || "(nessuno)"}\n` +
+    `GRAN CONSIGLIERI: ${consiglieri.map(r => r.nome).join(", ")}\n\n` +
+    (sostituisce ? `La versione dei Grandi Ufficiali in vigore da ${etichettaPeriodo(da)} verrà aggiornata togliendo questi nomi.\n\n` : "") +
+    "Confermi?")) return;
+  closeModal();
+  try {
+    // Prima la sezione nuova: se la seconda scrittura fallisse, i nomi
+    // risulterebbero in entrambe le tabelle (visibile e correggibile),
+    // mai in nessuna.
+    await salvaSezioneStorica("granConsiglieri", da, consiglieri.map(r => ({ ...r })));
+    await salvaSezioneStorica("grandiUfficiali", da, restanti.map(r => ({ ...r })), { sostituisci: sostituisce });
+    state.datiFissiPeriodo = da;
+    await loadAllData();
+    rerenderCurrent(true);
+    toast(`Gran Consiglieri spostati: in vigore da ${etichettaPeriodo(da)}`, "success");
+  } catch (e) {
+    console.error("spostamento Gran Consiglieri:", e);
+    await loadAllData().catch(() => {});
+    rerenderCurrent(true);
+    toast("Spostamento non riuscito: " + (e.message || e) + ". Controlla le due tabelle.", "error");
+  }
+}
+
 // Tab "Ordine e Colori": ordine di stampa, titolo e colori dei banner delle
 // tabelle istituzionali del bollettino.
 function renderTabSezioniReport(cont) {
@@ -5319,6 +5431,7 @@ function getTitoloSezione(tab) {
     tribunaleCircoscrizionale: "Tribunale Circoscrizionale",
     granDignitario: "Gran Dignitario",
     grandiUfficiali: "Grandi Ufficiali",
+    granConsiglieri: "Gran Consiglieri",
     consiglioOrdine: "Consiglio dell'Ordine",
     corteCentrale: "Corte Centrale",
     collegioRevisori: "Collegio dei Grandi Architetti Revisori",
@@ -5351,6 +5464,11 @@ function getColonneSchema(tab) {
     ],
     grandiUfficiali: [
       {key: "nome", label: "Grande Ufficiale"},
+      {key: "loggia", label: "Loggia di appartenenza"},
+      {key: "nomina", label: "Nomina"}
+    ],
+    granConsiglieri: [
+      {key: "nome", label: "Gran Consigliere"},
       {key: "loggia", label: "Loggia di appartenenza"},
       {key: "nomina", label: "Nomina"}
     ],
@@ -5756,6 +5874,11 @@ const COLONNE_SEZIONI_REPORT = {
     { header: "LOGGIA DI APPARTENENZA", dataKey: "loggia", width: 110 },
     { header: "NOMINA", dataKey: "nomina", width: 86 }
   ],
+  granConsiglieri: [
+    { header: "GRAN CONSIGLIERE", dataKey: "nome", width: 85 },
+    { header: "LOGGIA DI APPARTENENZA", dataKey: "loggia", width: 110 },
+    { header: "NOMINA", dataKey: "nomina", width: 86 }
+  ],
   corteCentrale: [
     { header: "GIUDICE", dataKey: "giudice", width: 85 },
     { header: "LOGGIA", dataKey: "loggia", width: 148 },
@@ -5785,9 +5908,17 @@ function getSezioniReport() {
   const salvate = Array.isArray(state.datiFissi.sezioniReport) ? state.datiFissi.sezioniReport : [];
   const perKey = new Map(salvate.filter(s => s && s.key).map(s => [s.key, s]));
   const ordinate = salvate.filter(s => s && s.key && COLONNE_SEZIONI_REPORT[s.key]).map(s => ({ ...s }));
-  for (const def of SEED_DATI_FISSI.sezioniReport) {
-    if (!perKey.has(def.key)) ordinate.push({ ...def });
-  }
+  // Una sezione che il database salvato non conosce ancora entra subito dopo
+  // quella che la precede nel seed (se c'è), così "Gran Consiglieri" compare
+  // accanto a "Grandi Ufficiali" e non in fondo; altrimenti va in coda.
+  SEED_DATI_FISSI.sezioniReport.forEach((def, i) => {
+    if (perKey.has(def.key)) return;
+    const precedente = i > 0 ? SEED_DATI_FISSI.sezioniReport[i - 1].key : null;
+    const pos = precedente ? ordinate.findIndex(s => s.key === precedente) : -1;
+    if (pos >= 0) ordinate.splice(pos + 1, 0, { ...def });
+    else ordinate.push({ ...def });
+    perKey.set(def.key, def);
+  });
   // Completa i campi mancanti con i valori di default della sezione.
   return ordinate.map(s => {
     const def = SEED_DATI_FISSI.sezioniReport.find(d => d.key === s.key) || {};

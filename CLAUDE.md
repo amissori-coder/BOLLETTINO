@@ -70,7 +70,7 @@ comincia un'altra. È una funzione a gradini: nessun campo "valido fino a",
 quindi non esistono né buchi né sovrapposizioni. La decorrenza convenzionale
 `0000-01` (`DECORRENZA_INIZIALE`) è il dato che valeva prima della prima
 modifica registrata, fotografato automaticamente la prima volta che una sezione
-viene storicizzata. Storicizzate sono le nove sezioni elencate in
+viene storicizzata. Storicizzate sono le dieci sezioni elencate in
 `SEZIONI_STORICIZZATE`; `intestazione`, `firmeBollettino`, `sezioniReport` e
 `intestazioneColore` restano configurazione, non dati che cambiano di mese in
 mese.
