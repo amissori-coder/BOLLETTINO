@@ -267,6 +267,27 @@ td.actions { text-align: right; white-space: nowrap; }
 .modal-close:hover { background: var(--bg-alt); color: var(--text); }
 .modal-body { padding: 22px 24px; }
 .modal-footer { padding: 14px 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; background: var(--surface); }
+.modal.modal-wide { max-width: 1440px; }
+
+/* Import da Excel: anteprima delle righe lette dal file */
+.import-intro { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.import-riepilogo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 8px; font-size: 13px; }
+.import-filtro { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin: 6px 0 10px; cursor: pointer; }
+.import-avviso-file { margin: 12px 0 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-soft); color: #78350f; font-size: 13px; }
+/* Larghezze fisse (colgroup): la colonna dei controlli, la più importante, non
+   deve finire fuori dal riquadro. Sotto i 900px la tabella scorre di lato. */
+.excel-table.import-table { table-layout: fixed; min-width: 900px; }
+.excel-table.import-table thead th { white-space: normal; padding: 8px; cursor: default; }
+.excel-table.import-table thead th:hover { background: linear-gradient(180deg, #f1f3f7 0%, #e4e7ec 100%); }
+.excel-table.import-table tbody td { vertical-align: top; padding: 8px; overflow-wrap: break-word; }
+.excel-table.import-table tbody tr:hover td { cursor: default; }
+.excel-table.import-table .badge { white-space: normal; }
+.excel-table.import-table tbody tr.import-errore td { background: var(--danger-soft); }
+.excel-table.import-table tbody tr.import-doppione td { background: var(--bg-alt); color: var(--text-muted); }
+.import-msg { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.4; }
+.import-msg li.err { color: #7f1d1d; font-weight: 600; }
+.import-msg li.avv { color: #78350f; }
+.import-msg li.info { color: var(--text-muted); }
 
 .toast-container { position: fixed; top: 20px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
 .toast { background: var(--text); color: var(--surface); padding: 11px 15px; border-radius: var(--radius-sm); font-size: 13px; box-shadow: var(--shadow-lg); animation: slideInRight 0.2s ease; }
@@ -1273,6 +1294,7 @@ const ICONS = {
   unlock: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
   mail: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/></svg>',
   download: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  upload: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   refresh: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>',
   check: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   alert: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21.7 16.4-7-12a2 2 0 0 0-3.4 0l-7 12A2 2 0 0 0 6 19h14a2 2 0 0 0 1.7-2.6Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
@@ -1611,11 +1633,13 @@ function entityLabel(store, entity) {
   return JSON.stringify(entity).slice(0, 80);
 }
 
-// Scrive un evento di log su Firestore (collection "logs")
-async function writeLog(action, store, entity) {
-  if (!currentUser) return;
+// Costruisce un evento di log (null se nessun utente è collegato). È separata
+// da writeLog perché l'import da Excel scrive i log nello stesso batch delle
+// pratiche.
+function nuovoLog(action, store, entity) {
+  if (!currentUser) return null;
   const id = "log_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
-  const log = {
+  return {
     id: id,
     timestamp: new Date().toISOString(),
     userEmail: currentUser.email || "(anonimo)",
@@ -1625,7 +1649,13 @@ async function writeLog(action, store, entity) {
     entityId: entity ? (entity.id || String(entity.numero) || entity.key || "") : "",
     entityLabel: entityLabel(store, entity)
   };
-  await fbDB.collection("logs").doc(id).set(log);
+}
+
+// Scrive un evento di log su Firestore (collection "logs")
+async function writeLog(action, store, entity) {
+  const log = nuovoLog(action, store, entity);
+  if (!log) return;
+  await fbDB.collection("logs").doc(log.id).set(log);
 }
 
 async function dbClear(store) {
@@ -2484,6 +2514,7 @@ function openModal(html) {
 function closeModal() {
   document.getElementById("modalOverlay").classList.remove("open");
   document.getElementById("modal").innerHTML = "";
+  document.getElementById("modal").classList.remove("modal-wide");
   if (currentUser) aggiornaPresence({ currentEditing: null });
 }
 
@@ -2617,6 +2648,7 @@ PAGES.database = function() {
         <button class="global-search-trigger" onclick="openSearchModal()">
           ${icon("search", 14)} <span>Cerca</span> <kbd>Ctrl K</kbd>
         </button>
+        <button class="btn btn-secondary" onclick="apriImportPratiche()" title="Importa pratiche da un file Excel, con anteprima e conferma">${icon("upload", 15)} Importa</button>
         <button class="btn btn-secondary" onclick="esportaExcel()" title="Scarica le pratiche filtrate in formato Excel">${icon("download", 15)} Excel</button>
         <button class="btn btn-primary" onclick="apriFormPratica()">${icon("plus", 15)} Nuova Pratica</button>
       </div>
@@ -3001,6 +3033,728 @@ async function esportaExcel() {
   const oggi = isoDate(new Date()).replace(/-/g, "");
   XLSX.writeFile(wb, `Pratiche_${oggi}.xlsx`);
   toast(`Esportate ${filt.length} pratiche in Excel`, "success");
+}
+
+/* ------------------------------------------------------------
+   IMPORT DA EXCEL
+   Le pratiche arrivano a lotti di decine per mese, e inserirle una per una
+   dal form è lungo e facile da sbagliare. L'import legge un file Excel,
+   controlla ogni riga con le stesse regole del form, mostra un'anteprima e
+   scrive su Firestore SOLO quando l'utente preme "Importa" e conferma.
+   Le pratiche importate sono identiche a quelle salvate da salvaPratica():
+   stessi campi, stessa stringa dei dati specifici, un log "create" ciascuna.
+   Le righe con errori non si possono importare; quelle già presenti nel
+   database (stesso tipo, nome e data evento) partono deselezionate.
+   ------------------------------------------------------------ */
+
+// Colonne del file: chiave interna e intestazione del modello scaricabile.
+// Le intestazioni si riconoscono ignorando maiuscole, accenti e punteggiatura,
+// quindi va bene anche il file prodotto dal pulsante "Excel" dell'elenco.
+const COLONNE_IMPORT = [
+  { key: "tipoModello",    titolo: "Tipo Modello", obbligatoria: true },
+  { key: "dataDocumento",  titolo: "Data Documento", obbligatoria: true },
+  { key: "numeroLoggia",   titolo: "Numero Loggia", obbligatoria: true },
+  { key: "cognomeNome",    titolo: "Cognome e Nome", obbligatoria: true },
+  { key: "dataEvento",     titolo: "Data Evento", obbligatoria: true },
+  { key: "secondaData",    titolo: "Seconda Data" },
+  { key: "luogoNascita",   titolo: "Luogo di Nascita" },
+  { key: "dataNascita",    titolo: "Data di Nascita" },
+  { key: "tipoResidenza",  titolo: "Residente / Domiciliato" },
+  { key: "residenza",      titolo: "Comune" },
+  { key: "cap",            titolo: "CAP" },
+  { key: "indirizzo",      titolo: "Indirizzo" },
+  { key: "titoloStudio",   titolo: "Titolo di Studio" },
+  { key: "professione",    titolo: "Professione" },
+  { key: "logNumero",      titolo: "Altra Loggia - Numero" },
+  { key: "logNome",        titolo: "Altra Loggia - Nome" },
+  { key: "logOriente",     titolo: "Altra Loggia - Oriente" },
+  { key: "datiSpecifici",  titolo: "Dati Specifici" },
+  { key: "fuoriOriente",   titolo: "Fuori Oriente" },
+  { key: "motiviOstativi", titolo: "Motivi Ostativi" },
+  { key: "note",           titolo: "Note" }
+];
+
+// Altri modi di scrivere le intestazioni (chiave già normalizzata).
+const ALIAS_COLONNE_IMPORT = {
+  "tipo": "tipoModello",
+  "datadoc": "dataDocumento",
+  "loggia": "numeroLoggia",
+  "nloggia": "numeroLoggia",
+  "cognomenome": "cognomeNome",
+  "secondavotazione": "secondaData",
+  "residenteodomiciliato": "tipoResidenza",
+  "comunediresidenza": "residenza",
+  "titolostudio": "titoloStudio"
+};
+
+// Per i tipi che chiudono il flusso di un'altra pratica: quali modelli devono
+// esistere con lo stesso nome. Serve ad accorgersi in anteprima dei nomi
+// scritti in modo diverso, che il semaforo non riuscirebbe a collegare.
+const COLLEGAMENTI_IMPORT = {
+  "C3 ARRICCHIMENTO (Iniziazione e Riammissione)": { tipi: ["C1 INIZIAZIONE", "C1 RIAMMISSIONE"], cosa: "C1 di iniziazione o riammissione" },
+  "C3 ARRICCHIMENTO (Regolarizzazione)": { tipi: ["C1 REGOLARIZZAZIONE"], cosa: "C1 di regolarizzazione" },
+  "C2 RINUNCIA-RIGETTO": { tipi: TIPI_C1, cosa: "C1" },
+  "C1 VARIAZIONE VOTAZIONI": { tipi: TIPI_C1, cosa: "C1 originale" },
+  "C3 ARRICCHIMENTO (Trasferimento)": { tipi: ["E2 ACCOGLIMENTO TRASFERIMENTO"], cosa: "E2 di accoglimento" },
+  // Per E1 ed E2 la pratica che manca la segnala già il semaforo: qui conta
+  // solo il nome simile, cioè il caso in cui il semaforo non la troverebbe.
+  "E1 RILASCIO EXEAT": { tipi: ["D1 DEPENNAMENTO (per trasferimento ad altra Loggia)", "D1 DEPENNAMENTO (per trasferimento all'Estero)"], cosa: "D1 per trasferimento", soloSimili: true },
+  "E2 ACCOGLIMENTO TRASFERIMENTO": { tipi: ["E1 RILASCIO EXEAT"], cosa: "E1 di rilascio exeat", soloSimili: true }
+};
+
+// Pratiche lette dal file in attesa di conferma (null se nessun file).
+let _importCorrente = null;
+let _importInCorso = false;
+// Le cartelle di lavoro create su Mac possono contare i giorni dal 1904.
+let _importData1904 = false;
+
+function chiaveIntestazione(t) {
+  return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// Valore grezzo di una cella: numero, booleano o testo; "" se vuota.
+function valoreCella(ws, r, c) {
+  const cella = ws[XLSX.utils.encode_cell({ r, c })];
+  if (!cella || cella.t === "e" || cella.v === undefined || cella.v === null) return "";
+  return cella.v;
+}
+
+function testoCella(v) {
+  if (v === "" || v === null || v === undefined) return "";
+  if (v instanceof Date) return isNaN(v) ? "" : isoToDataItaliana(isoDate(v));
+  return String(v).replace(/ /g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Data di una cella in "aaaa-mm-gg". Le date vere di Excel arrivano come
+// numero di serie e si convertono con l'aritmetica di SheetJS, senza passare
+// da Date (vedi il commento su isoDate); il testo si accetta come gg/mm/aaaa
+// o aaaa-mm-gg. Restituisce "" se la cella è vuota e null se non è una data.
+function dataDaCella(v, annoMinimo = 1950) {
+  if (testoCella(v) === "") return "";
+  let a, m, g;
+  if (typeof v === "number") {
+    const p = XLSX.SSF.parse_date_code(v, { date1904: _importData1904 });
+    if (!p) return null;
+    a = p.y; m = p.m; g = p.d;
+  } else if (v instanceof Date) {
+    a = v.getFullYear(); m = v.getMonth() + 1; g = v.getDate();
+  } else {
+    const s = testoCella(v);
+    let x = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+    if (x) { g = +x[1]; m = +x[2]; a = +x[3]; }
+    else if ((x = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { a = +x[1]; m = +x[2]; g = +x[3]; }
+    else return null;
+  }
+  if (!(a >= annoMinimo && a <= 2100) || !(m >= 1 && m <= 12) || !(g >= 1 && g <= giorniNelMese(a, m))) return null;
+  return `${a}-${String(m).padStart(2, "0")}-${String(g).padStart(2, "0")}`;
+}
+
+function siNoDaCella(v) {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v === 1 ? true : (v === 0 ? false : null);
+  const s = testoCella(v).toUpperCase();
+  if (["", "NO", "N", "FALSO", "FALSE"].includes(s)) return false;
+  if (["SI", "SÌ", "S", "X", "VERO", "TRUE"].includes(s)) return true;
+  return null;
+}
+
+// "C3 BIS - ELEVAZIONE MAESTRO" e "C3 bis – ELEVAZIONE MAESTRO" sono lo stesso
+// tipo: maiuscole, trattini e spazi non contano.
+function chiaveTipoModello(t) {
+  return String(t || "").toUpperCase().replace(/[‐-―−]/g, "-").replace(/\s+/g, " ").trim();
+}
+
+function risolviTipoModello(testo) {
+  const k = chiaveTipoModello(testo);
+  return TIPI_MODELLO.find(t => chiaveTipoModello(t) === k) || null;
+}
+
+// Come risolviLoggia(), ma accetta anche "1158 ANTICHI DOVERI".
+function risolviLoggiaImport(testo) {
+  const lo = risolviLoggia(testo);
+  if (lo) return lo;
+  const m = String(testo || "").match(/^(\d+)\b/);
+  return m ? risolviLoggia(m[1]) : null;
+}
+
+// Un CAP scritto in Excel come numero perde gli zeri iniziali (00125 -> 125).
+function capDaCella(v) {
+  if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 100000) return String(v).padStart(5, "0");
+  return testoCella(v);
+}
+
+// Legge il foglio: trova la riga delle intestazioni (la prima, entro le prime
+// dieci, che contiene "Tipo Modello") e restituisce le righe non vuote con il
+// loro numero di riga in Excel.
+function leggiFoglioImport(ws) {
+  if (!ws || !ws["!ref"]) return { errore: "Il foglio è vuoto." };
+  const range = XLSX.utils.decode_range(ws["!ref"]);
+  const perChiave = {};
+  COLONNE_IMPORT.forEach(c => { perChiave[chiaveIntestazione(c.titolo)] = c.key; });
+  Object.keys(ALIAS_COLONNE_IMPORT).forEach(a => { perChiave[a] = ALIAS_COLONNE_IMPORT[a]; });
+
+  let rigaTitoli = -1;
+  let colonne = {};
+  for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 9) && rigaTitoli < 0; r++) {
+    const trovate = {};
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const k = perChiave[chiaveIntestazione(testoCella(valoreCella(ws, r, c)))];
+      if (k && trovate[k] === undefined) trovate[k] = c;
+    }
+    if (trovate.tipoModello !== undefined) { rigaTitoli = r; colonne = trovate; }
+  }
+  if (rigaTitoli < 0) {
+    return { errore: "Nel file non trovo la colonna «Tipo Modello». Parti dal modello vuoto che puoi scaricare da qui sotto." };
+  }
+
+  const usate = new Set(Object.values(colonne));
+  const colonneIgnorate = [];
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const t = testoCella(valoreCella(ws, rigaTitoli, c));
+    if (t && !usate.has(c)) colonneIgnorate.push(t);
+  }
+  const colonneMancanti = COLONNE_IMPORT.filter(c => c.obbligatoria && colonne[c.key] === undefined).map(c => c.titolo);
+
+  const righe = [];
+  for (let r = rigaTitoli + 1; r <= range.e.r; r++) {
+    const valori = {};
+    let vuota = true;
+    COLONNE_IMPORT.forEach(col => {
+      const c = colonne[col.key];
+      const v = c === undefined ? "" : valoreCella(ws, r, c);
+      if (testoCella(v) !== "") vuota = false;
+      valori[col.key] = v;
+    });
+    if (!vuota) righe.push({ riga: r + 1, valori });
+  }
+  if (!righe.length) return { errore: "Nel file non ci sono righe da importare sotto le intestazioni." };
+  return { righe, colonneIgnorate, colonneMancanti };
+}
+
+// Dati specifici di una riga, con la stessa logica del form (vedi
+// aggiornaCampiDatiSpecifici e salvaPratica): testo fisso, voce di menu,
+// oppure campi strutturati da cui si genera la stringa del bollettino.
+function datiSpecificiDaRiga(tipo, v, errore, avviso) {
+  const config = TIPO_CONFIG[tipo];
+  const testo = testoCella(v.datiSpecifici);
+  if (config?.autoText) return { datiSpecifici: config.autoText, campi: null };
+
+  let menu = null;
+  if (tipo === "C2 RINUNCIA-RIGETTO") menu = MENU_C2;
+  else if (tipo === "C3 ARRICCHIMENTO (Iniziazione e Riammissione)") menu = MENU_C3_INIZIAZIONE;
+  if (menu) {
+    if (!testo) {
+      if (tipo === "C2 RINUNCIA-RIGETTO") { errore("Dati Specifici vuoti: scrivi Rinuncia o Rigetto"); return { datiSpecifici: "", campi: null }; }
+      avviso(`Dati Specifici vuoti: uso «${menu[0]}»`);
+      return { datiSpecifici: menu[0], campi: null };
+    }
+    const voce = menu.find(m => m.toUpperCase() === testo.toUpperCase());
+    if (!voce) errore(`Dati Specifici non validi: «${testo}». Valori ammessi: ${menu.join(", ")}`);
+    return { datiSpecifici: voce || "", campi: null };
+  }
+
+  const fields = TIPO_FIELDS[tipo];
+  if (!fields || !fields.length) return { datiSpecifici: testo, campi: null };
+
+  if (fields === SCHEMA_ANAGRAFICA) {
+    const campi = {};
+    fields.forEach(f => { campi[f.key] = ""; });
+    campi.tipoResidenza = "RESIDENTE";
+    const vuoti = fields.every(f => testoCella(v[f.key]) === "");
+    if (vuoti) {
+      // Senza colonne anagrafiche si prova la stringa già formattata (export)
+      if (testo) Object.assign(campi, parsaDatiSpecifici(tipo, testo));
+      else avviso("Dati anagrafici vuoti");
+    } else {
+      ["luogoNascita", "residenza", "indirizzo", "titoloStudio", "professione"].forEach(k => { campi[k] = testoCella(v[k]); });
+      campi.cap = capDaCella(v.cap);
+      if (testoCella(v.dataNascita) !== "") {
+        const iso = dataDaCella(v.dataNascita, 1900);
+        if (iso) campi.dataNascita = isoToDataItaliana(iso);
+        else {
+          campi.dataNascita = testoCella(v.dataNascita);
+          avviso(`Data di nascita non riconosciuta, lasciata com'è: «${campi.dataNascita}»`);
+        }
+      }
+      const tr = testoCella(v.tipoResidenza).toUpperCase();
+      if (tr) {
+        const voce = ["RESIDENTE", "DOMICILIATO"].find(x => x.startsWith(tr));
+        if (voce) campi.tipoResidenza = voce;
+        else errore(`Residente / Domiciliato non valido: «${testoCella(v.tipoResidenza)}»`);
+      }
+    }
+    return { datiSpecifici: formattaDatiSpecifici(tipo, campi), campi };
+  }
+
+  if (fields === SCHEMA_LOGGIA) {
+    const campi = { logNumero: "", logNome: "", logOriente: "" };
+    let num = testoCella(v.logNumero), nome = testoCella(v.logNome), oriente = testoCella(v.logOriente);
+    if (!num && !nome && !oriente && testo) {
+      const p = parsaDatiSpecifici(tipo, testo);
+      num = p.logNumero || ""; nome = p.logNome || ""; oriente = p.logOriente || "";
+    }
+    if (num) {
+      const lo = risolviLoggiaImport(num);
+      if (lo) {
+        // Come l'autocompletamento del form: nome e oriente dall'elenco Logge
+        campi.logNumero = String(lo.numero); campi.logNome = lo.nome; campi.logOriente = lo.oriente;
+      } else if (/^\d+$/.test(num) && nome) {
+        campi.logNumero = num; campi.logNome = nome; campi.logOriente = oriente;
+        avviso(`La Loggia ${num} non è nell'elenco: uso nome e oriente scritti nel file`);
+      } else if (/^\d+$/.test(num)) {
+        errore(`La Loggia ${num} non è nell'elenco: scrivi anche nome e oriente nelle colonne «Altra Loggia»`);
+      } else {
+        errore(`Altra Loggia non riconosciuta: «${num}»`);
+      }
+    } else if (nome) {
+      campi.logNome = nome; campi.logOriente = oriente;
+      avviso("Altra Loggia senza numero");
+    } else {
+      avviso("Altra Loggia vuota: nel bollettino la colonna resterà vuota");
+    }
+    return { datiSpecifici: formattaDatiSpecifici(tipo, campi), campi };
+  }
+
+  // Un solo campo (Gran Loggia, Paese, tipi speciali): sta in Dati Specifici
+  const campi = {};
+  fields.forEach(f => { campi[f.key] = ""; });
+  if (fields.length === 1) campi[fields[0].key] = testo;
+  else if (testo) Object.assign(campi, parsaDatiSpecifici(tipo, testo));
+  if (!testo) avviso(`${fields[0].label}: valore vuoto`);
+  return { datiSpecifici: formattaDatiSpecifici(tipo, campi), campi };
+}
+
+// Controlla una riga e ne ricava la pratica, con gli stessi campi e gli
+// stessi controlli di salvaPratica(). Senza errori, esito.pratica è pronta.
+function praticaDaRigaImport(valori, riga, idUsati) {
+  const esito = { riga, valori, errori: [], avvisi: [], info: [], pratica: null, doppione: false, selezionata: false };
+  const errore = m => esito.errori.push(m);
+  const avviso = m => esito.avvisi.push(m);
+
+  const tipoTesto = testoCella(valori.tipoModello);
+  const tipo = tipoTesto ? risolviTipoModello(tipoTesto) : null;
+  if (!tipoTesto) errore("Tipo Modello mancante");
+  else if (!tipo) errore(`Tipo Modello non riconosciuto: «${tipoTesto}»`);
+
+  const leggiData = (campo, etichetta, spiegazione) => {
+    const iso = dataDaCella(valori[campo]);
+    if (iso === "") errore(`${etichetta} mancante${spiegazione || ""}`);
+    if (iso === null) errore(`${etichetta} non valida: «${testoCella(valori[campo])}»`);
+    return iso || "";
+  };
+  const dataDocumento = leggiData("dataDocumento", "Data Documento");
+  const dataEvento = leggiData("dataEvento", "Data Evento");
+  // Come in salvaPratica: la seconda data esiste solo per i tipi a due votazioni
+  const secondaData = tipo && TIPI_SECONDA_DATA.includes(tipo)
+    ? leggiData("secondaData", "Seconda Data", `: è obbligatoria per ${tipo}`)
+    : null;
+
+  const loggiaTesto = testoCella(valori.numeroLoggia);
+  const lo = loggiaTesto ? risolviLoggiaImport(loggiaTesto) : null;
+  if (!loggiaTesto) errore("Numero Loggia mancante");
+  else if (!lo) errore(`Loggia non riconosciuta: «${loggiaTesto}»`);
+
+  const cognomeNome = testoCella(valori.cognomeNome);
+  if (!cognomeNome) errore("Cognome e Nome mancante");
+
+  const fuoriOriente = siNoDaCella(valori.fuoriOriente);
+  if (fuoriOriente === null) errore("Fuori Oriente non valido: scrivi SI o NO");
+  const motiviOstativi = testoCella(valori.motiviOstativi);
+  if (fuoriOriente && !motiviOstativi) avviso("Fuori Oriente SI senza Motivi Ostativi: il semaforo resterà rosso");
+
+  const ds = tipo ? datiSpecificiDaRiga(tipo, valori, errore, avviso) : { datiSpecifici: "", campi: null };
+  if (esito.errori.length) return esito;
+
+  let id = uid();
+  while (idUsati.has(id)) id = uid();
+  idUsati.add(id);
+  esito.pratica = {
+    id: id,
+    tipoModello: tipo,
+    dataDocumento: dataDocumento,
+    numeroLoggia: lo.numero,
+    nomeLoggia: lo.nome,
+    oriente: lo.oriente,
+    cognomeNome: cognomeNome,
+    dataEvento: dataEvento,
+    secondaData: secondaData,
+    datiSpecifici: ds.datiSpecifici,
+    datiSpecificiCampi: ds.campi || null,
+    fuoriOriente: !!fuoriOriente,
+    motiviOstativi: motiviOstativi,
+    note: testoCella(valori.note)
+  };
+  return esito;
+}
+
+// Nome senza accenti, apostrofi e punteggiatura: ARICÒ e ARICO' coincidono.
+function chiaveNomeLarga(n) {
+  return normalizeName(n).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+}
+
+// La parte iniziale del nome, cioè di solito il cognome: con le particelle
+// (DE, DI, LO, DELLA...) si prendono le prime due parole.
+function inizioCognome(chiave) {
+  const parole = chiave.split(" ");
+  return parole[0].length > 3 ? parole[0] : parole.slice(0, 2).join(" ");
+}
+
+function distanzaTesti(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prec = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cor = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cor[j] = Math.min(prec[j] + 1, cor[j - 1] + 1, prec[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prec = cor;
+  }
+  return prec[b.length];
+}
+
+// Pratiche con un nome "quasi uguale": accenti o apostrofi diversi, cognome e
+// nome invertiti, una o due lettere diverse, o stesso cognome nella stessa Loggia.
+function nomiSimili(pratica, candidate) {
+  const k = chiaveNomeLarga(pratica.cognomeNome);
+  if (!k) return [];
+  const ordinate = k.split(" ").sort().join(" ");
+  const cognome = inizioCognome(k);
+  const visti = new Set();
+  return candidate.filter(p => {
+    const kp = chiaveNomeLarga(p.cognomeNome);
+    if (!kp || visti.has(kp)) return false;
+    const simile = kp === k
+      || kp.split(" ").sort().join(" ") === ordinate
+      || distanzaTesti(kp, k) <= (k.length >= 10 ? 2 : 1)
+      || (String(p.numeroLoggia) === String(pratica.numeroLoggia) && inizioCognome(kp) === cognome);
+    if (simile) visti.add(kp);
+    return simile;
+  });
+}
+
+// Controlli che riguardano più righe insieme: doppioni (nel database o nel
+// file), pratiche collegate per nome e semaforo che la pratica avrà.
+function analizzaEsitiImport(esiti) {
+  const valide = esiti.filter(e => e.pratica);
+  const chiave = p => p.tipoModello + "|" + normalizeName(p.cognomeNome) + "|" + p.dataEvento;
+  const esistenti = new Map();
+  state.pratiche.forEach(p => { if (!esistenti.has(chiave(p))) esistenti.set(chiave(p), p); });
+  const nelFile = new Map();
+  valide.forEach(e => {
+    const k = chiave(e.pratica);
+    const gia = esistenti.get(k);
+    if (gia) {
+      e.doppione = true;
+      e.avvisi.unshift(`Già nel database: stesso tipo, nome e data evento (Data Doc. ${isoToDataItaliana(gia.dataDocumento)})`);
+    } else if (nelFile.has(k)) {
+      e.doppione = true;
+      e.avvisi.unshift(`Ripetuta nel file: uguale alla riga ${nelFile.get(k)}`);
+    } else {
+      nelFile.set(k, e.riga);
+    }
+  });
+
+  const nuove = valide.filter(e => !e.doppione).map(e => e.pratica);
+  const idNuove = new Set(nuove.map(p => p.id));
+  const tutte = state.pratiche.concat(nuove);
+  valide.forEach(e => {
+    const p = e.pratica;
+    const regola = COLLEGAMENTI_IMPORT[p.tipoModello];
+    if (regola) {
+      const nome = normalizeName(p.cognomeNome);
+      const candidate = tutte.filter(x => x.id !== p.id && regola.tipi.includes(x.tipoModello));
+      const collegata = candidate.find(x => normalizeName(x.cognomeNome) === nome);
+      if (collegata) {
+        e.info.push(`Collegata a: ${collegata.tipoModello}, Data Doc. ${isoToDataItaliana(collegata.dataDocumento)}${idNuove.has(collegata.id) ? " (in questo file)" : ""}`);
+      } else {
+        const simili = nomiSimili(p, candidate).slice(0, 3);
+        if (!regola.soloSimili || simili.length) {
+          e.avvisi.push(`Nessun ${regola.cosa} con questo nome, né nel database né nel file`);
+        }
+        simili.forEach(s => {
+          e.avvisi.push(`Nome simile: «${s.cognomeNome}» (${s.tipoModello}, Loggia ${s.numeroLoggia}, Data Doc. ${isoToDataItaliana(s.dataDocumento)})`);
+        });
+      }
+    }
+    e.stato = calcolaStatoFlusso(p, tutte);
+  });
+}
+
+function preparaEsitiImport(righe) {
+  const idUsati = new Set(state.pratiche.map(p => String(p.id)));
+  const esiti = righe.map(r => praticaDaRigaImport(r.valori, r.riga, idUsati));
+  analizzaEsitiImport(esiti);
+  esiti.forEach(e => { e.selezionata = !!e.pratica && !e.doppione; });
+  return esiti;
+}
+
+function apriImportPratiche() {
+  _importCorrente = null;
+  openModal(`
+    <div class="modal-header">
+      <h3>Importa pratiche da Excel</h3>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="import-intro">Scegli il file Excel: controllo ogni riga e ti mostro l'anteprima.
+        <strong>Nel database non si scrive niente finché non premi «Importa» e confermi.</strong>
+        Le righe con errori restano fuori; quelle già presenti nel database partono deselezionate.</p>
+      <input type="file" id="fileImport" accept=".xlsx,.xls,.ods,.csv" onchange="leggiFileImport(this)">
+      <div id="importAnteprima"></div>
+    </div>
+    <div class="modal-footer">
+      <div class="flex gap-2">
+        <button class="btn btn-secondary btn-sm" onclick="scaricaModelloImport()" title="Scarica un file Excel vuoto con le colonne giuste e le istruzioni">${icon("download", 13)} Modello vuoto</button>
+      </div>
+      <div class="flex gap-2">
+        <button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
+        <button class="btn btn-primary" id="btnConfermaImport" onclick="confermaImport()" disabled>Importa</button>
+      </div>
+    </div>
+  `);
+  document.getElementById("modal").classList.add("modal-wide");
+}
+
+// Apre il file. raw: true lascia il testo com'è: senza, SheetJS leggerebbe
+// "01/12/2026" di un CSV all'americana, cioè come 12 gennaio.
+async function leggiCartellaImport(file) {
+  const buf = await file.arrayBuffer();
+  if (/\.(csv|txt)$/i.test(file.name)) {
+    // Un CSV è testo: Excel lo salva in UTF-8 oppure, nel formato "CSV
+    // (delimitato dal separatore di elenco)", nella codifica di Windows.
+    // Lo decodifico qui: SheetJS leggerebbe i byte uno per uno e
+    // rovinerebbe accenti e trattini (ARICÒ, "C3 bis – ...").
+    let testo;
+    try { testo = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+    catch (e) { testo = new TextDecoder("windows-1252").decode(buf); }
+    return XLSX.read(testo.replace(/^\uFEFF/, ""), { type: "string", raw: true });
+  }
+  return XLSX.read(buf, { type: "array", raw: true });
+}
+
+async function leggiFileImport(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (typeof XLSX === "undefined") { toast("Libreria Excel non caricata. Riprova fra qualche secondo.", "error"); return; }
+  const box = document.getElementById("importAnteprima");
+  let wb;
+  try {
+    wb = await leggiCartellaImport(file);
+  } catch (e) {
+    console.warn("Lettura file import fallita:", e);
+    _importCorrente = null;
+    box.innerHTML = `<div class="import-avviso-file">Non riesco a leggere «${escapeHtml(file.name)}»: è un file Excel?</div>`;
+    aggiornaPulsanteImport();
+    return;
+  }
+  _importData1904 = !!(wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904);
+  const foglio = wb.SheetNames.find(n => chiaveIntestazione(n) === "pratiche") || wb.SheetNames[0];
+  const letto = leggiFoglioImport(wb.Sheets[foglio]);
+  if (letto.errore) {
+    _importCorrente = null;
+    box.innerHTML = `<div class="import-avviso-file">${escapeHtml(letto.errore)}</div>`;
+    aggiornaPulsanteImport();
+    return;
+  }
+  _importCorrente = {
+    file: file.name,
+    foglio: foglio,
+    righe: letto.righe,
+    colonneIgnorate: letto.colonneIgnorate,
+    colonneMancanti: letto.colonneMancanti,
+    esiti: preparaEsitiImport(letto.righe),
+    soloProblemi: false
+  };
+  renderAnteprimaImport();
+}
+
+function renderAnteprimaImport() {
+  const imp = _importCorrente;
+  const box = document.getElementById("importAnteprima");
+  if (!imp || !box) return;
+  const esiti = imp.esiti;
+  const errori = esiti.filter(e => !e.pratica).length;
+  const doppioni = esiti.filter(e => e.pratica && e.doppione).length;
+  const conAvvisi = esiti.filter(e => e.pratica && !e.doppione && e.avvisi.length).length;
+  const pulite = esiti.length - errori - doppioni - conAvvisi;
+  const visibili = imp.soloProblemi ? esiti.filter(e => !e.pratica || e.doppione || e.avvisi.length) : esiti;
+
+  box.innerHTML = `
+    <div class="import-riepilogo">
+      <span>${escapeHtml(imp.file)}${imp.foglio ? " · foglio «" + escapeHtml(imp.foglio) + "»" : ""}: <strong>${esiti.length}</strong> righe</span>
+      <span class="badge badge-green">${pulite} senza osservazioni</span>
+      <span class="badge badge-yellow">${conAvvisi} con avvisi</span>
+      <span class="badge badge-gray">${doppioni} già presenti</span>
+      <span class="badge badge-red">${errori} con errori</span>
+    </div>
+    ${imp.colonneMancanti.length ? `<div class="import-avviso-file">Colonne obbligatorie che non trovo: ${escapeHtml(imp.colonneMancanti.join(", "))}.</div>` : ""}
+    ${imp.colonneIgnorate.length ? `<div class="hint">Colonne non usate dall'import: ${escapeHtml(imp.colonneIgnorate.join(", "))}.</div>` : ""}
+    <label class="import-filtro"><input type="checkbox" ${imp.soloProblemi ? "checked" : ""} onchange="_importCorrente.soloProblemi = this.checked; renderAnteprimaImport()"> Mostra solo le righe con avvisi o errori</label>
+    <div class="table-wrap excel-style">
+      <div class="table-scroll" style="max-height: 55vh;">
+        <table class="excel-table import-table">
+          <colgroup>
+            <col style="width: 34px"><col style="width: 48px"><col style="width: 12%"><col style="width: 8%"><col style="width: 10%">
+            <col style="width: 11%"><col style="width: 8%"><col style="width: 12%"><col style="width: 9%"><col>
+          </colgroup>
+          <thead><tr>
+            <th title="Importa la riga"><input type="checkbox" onchange="selezionaTutteImport(this.checked)" ${esiti.some(e => e.pratica && !e.selezionata) ? "" : "checked"}></th>
+            <th>Riga</th><th>Tipo Modello</th><th>Data Doc.</th><th>Loggia</th><th>Cognome e Nome</th>
+            <th>Data Evento</th><th>Dati specifici</th><th>Semaforo</th><th>Controlli</th>
+          </tr></thead>
+          <tbody>
+            ${visibili.length ? visibili.map(rigaAnteprimaImport).join("") : `<tr class="empty"><td colspan="10" class="text-muted">Nessuna riga con avvisi o errori.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  aggiornaPulsanteImport();
+}
+
+function rigaAnteprimaImport(e) {
+  const p = e.pratica;
+  const v = e.valori;
+  const data = x => { const iso = dataDaCella(x); return iso ? isoToDataItaliana(iso) : testoCella(x); };
+  const classe = !p ? "import-errore" : (e.doppione ? "import-doppione" : "");
+  const ds = p ? (p.datiSpecifici || "") : testoCella(v.datiSpecifici);
+  const messaggi = [
+    ...e.errori.map(m => `<li class="err">${escapeHtml(m)}</li>`),
+    ...e.avvisi.map(m => `<li class="avv">${escapeHtml(m)}</li>`),
+    ...e.info.map(m => `<li class="info">${escapeHtml(m)}</li>`)
+  ].join("");
+  return `
+    <tr class="${classe}">
+      <td><input type="checkbox" ${p ? "" : "disabled"} ${e.selezionata ? "checked" : ""} onchange="selezionaRigaImport(${e.riga}, this.checked)"></td>
+      <td>${e.riga}</td>
+      <td>${escapeHtml(p ? p.tipoModello : testoCella(v.tipoModello))}</td>
+      <td>${escapeHtml(p ? isoToDataItaliana(p.dataDocumento) : data(v.dataDocumento))}</td>
+      <td>${escapeHtml(p ? p.numeroLoggia + " - " + p.nomeLoggia : testoCella(v.numeroLoggia))}</td>
+      <td><strong>${escapeHtml(p ? p.cognomeNome : testoCella(v.cognomeNome))}</strong></td>
+      <td>${escapeHtml(p ? isoToDataItaliana(p.dataEvento) : data(v.dataEvento))}${p && p.secondaData ? "<br><small>2ª: " + escapeHtml(isoToDataItaliana(p.secondaData)) + "</small>" : ""}</td>
+      <td title="${escapeHtml(ds)}">${escapeHtml(ds.slice(0, 70))}${ds.length > 70 ? "…" : ""}</td>
+      <td>${p && e.stato ? `<span class="badge badge-${e.stato.color}">${escapeHtml(e.stato.text.replace("?? ", ""))}</span>` : ""}</td>
+      <td>${messaggi ? `<ul class="import-msg">${messaggi}</ul>` : ""}</td>
+    </tr>`;
+}
+
+function selezionaRigaImport(riga, scelta) {
+  const e = _importCorrente && _importCorrente.esiti.find(x => x.riga === riga);
+  if (e && e.pratica) e.selezionata = scelta;
+  aggiornaPulsanteImport();
+}
+
+function selezionaTutteImport(scelta) {
+  if (!_importCorrente) return;
+  _importCorrente.esiti.forEach(e => { if (e.pratica) e.selezionata = scelta; });
+  renderAnteprimaImport();
+}
+
+function aggiornaPulsanteImport() {
+  const btn = document.getElementById("btnConfermaImport");
+  if (!btn) return;
+  const n = _importCorrente ? _importCorrente.esiti.filter(e => e.pratica && e.selezionata).length : 0;
+  btn.disabled = n === 0 || _importInCorso;
+  btn.textContent = n === 1 ? "Importa 1 pratica" : `Importa ${n} pratiche`;
+}
+
+async function confermaImport() {
+  const imp = _importCorrente;
+  if (!imp || _importInCorso) return;
+  const scelte = imp.esiti.filter(e => e.pratica && e.selezionata);
+  if (!scelte.length) { toast("Nessuna pratica selezionata", "warning"); return; }
+  const doppioni = scelte.filter(e => e.doppione).length;
+  const domanda = `Stai per scrivere ${scelte.length} pratiche nel database` +
+    (doppioni ? `, di cui ${doppioni} già presenti` : "") + ".\n\n" +
+    "Dopo la conferma sono salvate come se le avessi inserite dal form, e si correggono o cancellano una per una.\n\nProcedere?";
+  if (!confirm(domanda)) return;
+
+  _importInCorso = true;
+  aggiornaPulsanteImport();
+  const btn = document.getElementById("btnConfermaImport");
+  if (btn) btn.textContent = "Importazione in corso…";
+
+  const adesso = new Date().toISOString();
+  // Segno comune a tutte le pratiche di questo import, per ritrovarle insieme
+  const importazione = { id: "imp_" + uid(), data: adesso, file: imp.file };
+  const LOTTO = 200;  // Firestore: massimo 500 scritture per batch (pratica + log = 2)
+  let scritte = 0;
+  try {
+    for (let i = 0; i < scelte.length; i += LOTTO) {
+      const batch = fbDB.batch();
+      scelte.slice(i, i + LOTTO).forEach((e, j) => {
+        const pratica = {
+          ...e.pratica,
+          updatedAt: adesso,
+          updatedByEmail: currentUser?.email || "",
+          updatedByUid: currentUser?.uid || "",
+          importazione: importazione
+        };
+        // Come dbPut: Firestore non accetta undefined
+        const pulita = JSON.parse(JSON.stringify(pratica, (k, v) => v === undefined ? null : v));
+        batch.set(fbDB.collection("pratiche").doc(String(pratica.id)), pulita);
+        const log = nuovoLog("create", "pratiche", pratica);
+        if (log) {
+          log.id += "_" + (i + j);
+          batch.set(fbDB.collection("logs").doc(log.id), log);
+        }
+      });
+      await batch.commit();
+      scritte = Math.min(scelte.length, i + LOTTO);
+    }
+  } catch (err) {
+    console.error("Import pratiche fallito:", err);
+    _importInCorso = false;
+    toast(scritte
+      ? `Import interrotto: salvate ${scritte} pratiche su ${scelte.length}. Le altre sono ancora nell'anteprima.`
+      : "Import non riuscito: nessuna pratica salvata. " + (err && err.message ? err.message : ""), "error");
+    if (scritte) {
+      // Le pratiche già scritte ora risultano doppioni: si ricalcola l'anteprima
+      await loadAllData();
+      imp.esiti = preparaEsitiImport(imp.righe);
+      renderAnteprimaImport();
+    } else {
+      aggiornaPulsanteImport();
+    }
+    return;
+  }
+  _importInCorso = false;
+  _importCorrente = null;
+  closeModal();
+  await loadAllData();
+  if (state.page === "database") PAGES.database();
+  toast(`Importate ${scelte.length} pratiche`, "success");
+}
+
+// Modello vuoto: foglio "Pratiche" con le intestazioni e foglio "Istruzioni".
+function scaricaModelloImport() {
+  if (typeof XLSX === "undefined") { toast("Libreria Excel non caricata. Riprova fra qualche secondo.", "error"); return; }
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([COLONNE_IMPORT.map(c => c.titolo)]);
+  ws["!cols"] = COLONNE_IMPORT.map(c => ({ wch: Math.max(12, c.titolo.length + 2) }));
+  XLSX.utils.book_append_sheet(wb, ws, "Pratiche");
+  const istruzioni = [
+    ["Colonna", "Cosa scrivere"],
+    ["Tipo Modello", "Obbligatoria. Uno dei tipi elencati in fondo, come nell'app."],
+    ["Data Documento", "Obbligatoria, gg/mm/aaaa. Decide in quale bollettino esce la pratica."],
+    ["Numero Loggia", "Obbligatoria. Il numero di una Loggia dell'elenco Logge."],
+    ["Cognome e Nome", "Obbligatoria. Scritto come nelle altre schede dello stesso Fratello: il semaforo collega le pratiche per nome."],
+    ["Data Evento", "Obbligatoria, gg/mm/aaaa. Per i C1 è la prima votazione."],
+    ["Seconda Data", "Solo C1 Iniziazione e C1 Variazione Votazioni: la seconda votazione."],
+    ["Luogo di Nascita … Professione", "Solo C1 Iniziazione, Riammissione e Variazione Votazioni: i dati del bussante. In «Residente / Domiciliato» scrivi RESIDENTE o DOMICILIATO."],
+    ["Altra Loggia - Numero / Nome / Oriente", "Solo E1, E2, C3 di trasferimento e D1 per trasferimento ad altra Loggia: la Loggia di destinazione (E1, D1) o di provenienza (E2, C3). Per una Loggia fuori elenco scrivi anche nome e oriente."],
+    ["Dati Specifici", "C2: Rinuncia o Rigetto. C3 di iniziazione: " + MENU_C3_INIZIAZIONE.join(", ") + ". C1 e C3 di regolarizzazione: la Gran Loggia di provenienza. D1 all'estero: il Paese. Tipi speciali: il testo della colonna del bollettino. Per C3 bis e D1 per assonnamento, ex art. 12 e Oriente Eterno il testo è fisso e la colonna si ignora."],
+    ["Fuori Oriente", "SI o NO (vuoto vale NO)."],
+    ["Motivi Ostativi", "Da compilare se Fuori Oriente è SI."],
+    ["Note", "Facoltative: non vanno nel bollettino."],
+    [],
+    ["Tipi Modello ammessi"],
+    ...TIPI_MODELLO.map(t => [t])
+  ];
+  const ws2 = XLSX.utils.aoa_to_sheet(istruzioni);
+  ws2["!cols"] = [{ wch: 42 }, { wch: 120 }];
+  XLSX.utils.book_append_sheet(wb, ws2, "Istruzioni");
+  XLSX.writeFile(wb, "Modello_import_pratiche.xlsx");
 }
 
 
