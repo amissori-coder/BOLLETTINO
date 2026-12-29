@@ -75,6 +75,12 @@ viene storicizzata. Storicizzate sono le dieci sezioni elencate in
 `intestazioneColore` restano configurazione, non dati che cambiano di mese in
 mese.
 
+`granConsiglieri` è vuota di proposito: il Gran Consigliere è un incarico, non una
+categoria, e chi lo ricopre va fra i `grandiUfficiali`, stampati sempre in ordine
+alfabetico. La sezione resta nel codice solo per ristampare i mesi in cui il
+bollettino ha avuto quella tabella: non toglierla. Il pulsante *Unisci ai Grandi
+Ufficiali…*, nella pagina Dati Fissi, sposta i nomi a partire da un mese.
+
 Regole da non violare toccando questa parte:
 
 - il documento **a chiave semplice** rispecchia la versione più recente, così

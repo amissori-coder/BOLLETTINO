@@ -1212,13 +1212,15 @@ const SEED_DATI_FISSI = {
   ],
   grandiUfficiali: [
     {nome: "ASTORINO ALESSANDRO", loggia: "CONOSCENZA NR. 1432 OR. DI ROMA", nomina: "GRAN SOVRINTENDENTE"},
-    {nome: "TUDERTI ADRIANO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN BIBLIOTECARIO AGGIUNTO"}
-  ],
-  granConsiglieri: [
     {nome: "DE BOSI MAURO", loggia: "TRADIZIONE E SCIENZA NR. 1123 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE AGLI AFFARI INTERNI"},
     {nome: "DELLI SANTI GIANCARLO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE AGLI AFFARI ESTERNI"},
-    {nome: "FEDERICO FABIO", loggia: "ITALIA - TORRIGIANI NR. 170 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE ALLA GIUSTIZIA MASSONICA"}
+    {nome: "FEDERICO FABIO", loggia: "ITALIA - TORRIGIANI NR. 170 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN CONSIGLIERE ALLA GIUSTIZIA MASSONICA"},
+    {nome: "TUDERTI ADRIANO", loggia: "GIUSTIZIA E LIBERTÀ MARIO SESSA NR. 767 OR. DI ROMA", nomina: "GRANDE UFFICIALE DI GRAN LOGGIA - GRAN BIBLIOTECARIO AGGIUNTO"}
   ],
+  // Vuota di proposito: il Gran Consigliere è un incarico, non una categoria, e
+  // chi lo ricopre sta fra i Grandi Ufficiali. La sezione resta per ristampare i
+  // mesi in cui il bollettino ha avuto questa tabella.
+  granConsiglieri: [],
   consiglioOrdine: [
     {consigliere: "BERTUCCI BRUNO", loggia: "GIUSTIZIA E LIBERTÀ - MARIO SESSA NR. 767", oriente: "ROMA"},
     {consigliere: "MINNITI CRISTIANO", loggia: "LABOR AD VERITATEM NR. 1136", oriente: "VITERBO"},
@@ -2384,9 +2386,9 @@ function decorrenzaCorrente(sezione) {
 // Una sezione aggiunta al codice dopo che il database è stato popolato non ha
 // né documento né storico. Il suo seed NON va usato come dato: varrebbe per
 // tutti i mesi, anche quelli passati in cui la sezione non esisteva, e i nomi
-// che contiene stanno ancora in un'altra sezione (es. Gran Consiglieri, nati
-// da Grandi Ufficiali), quindi si stamperebbero due volte. Finché qualcuno non
-// la salva con una decorrenza, la sezione è vuota.
+// che contiene potrebbero stare ancora in un'altra sezione, quindi si
+// stamperebbero due volte. Finché qualcuno non la salva con una decorrenza, la
+// sezione è vuota.
 function sezioneAssenteDalDatabase(sezione) {
   return datiFissiPresenti() && state.datiFissi[sezione] === undefined && versioniSezione(sezione).length === 0;
 }
@@ -5763,7 +5765,7 @@ function renderTabDatiFissi(tab) {
           </div>` : ''}
       </div>
 
-      ${riquadroSpostaGranConsiglieri(tab)}
+      ${riquadroUnisciGranConsiglieri(tab)}
       <div class="card">
         <div class="flex-between mb-2" style="flex-wrap:wrap;gap:8px;">
           <h3 style="margin:0">${getTitoloSezione(tab)} <small class="text-muted" style="font-weight:400">(${listaFiltrata.length}${listaFiltrata.length !== lista.length ? '/' + lista.length : ''} voci)</small></h3>
@@ -5973,46 +5975,56 @@ async function cancellaDecorrenzaDatiFissi(sezione, decorrenza) {
 }
 
 /* ------------------------------------------------------------
-   GRAN CONSIGLIERI: nascita della sezione da Grandi Ufficiali
-   I Gran Consiglieri stavano nella tabella dei Grandi Ufficiali. Spostarli
-   cambia due sezioni storicizzate insieme e con la stessa decorrenza: da
-   quel mese i Grandi Ufficiali perdono quelle righe e i Gran Consiglieri le
-   acquistano; i mesi precedenti continuano a stampare la tabella com'era.
+   GRAN CONSIGLIERI: riunione ai Grandi Ufficiali
+   Il Gran Consigliere è un incarico, non una categoria: chi lo ricopre è un
+   Grande Ufficiale e va stampato in quella tabella, in ordine alfabetico.
+   L'unione cambia due sezioni storicizzate insieme e con la stessa
+   decorrenza: da quel mese i Grandi Ufficiali acquistano quelle righe e la
+   tabella Gran Consiglieri resta vuota (e non si stampa); i mesi precedenti
+   continuano a stampare le due tabelle com'erano.
    Si scrive solo da un pulsante, dopo conferma, e solo con
    salvaSezioneStorica(), come ogni altra modifica alle cariche.
    ------------------------------------------------------------ */
-function righeGranConsiglieri(righe) {
-  return (righe || []).filter(r => /GRAN\s+CONSIGLIERE/i.test(r.nomina || ""));
+function inOrdineAlfabetico(righe) {
+  return [...(righe || [])].sort((a, b) => normalizeName(a.nome).localeCompare(normalizeName(b.nome), "it"));
 }
 
-function riquadroSpostaGranConsiglieri(tab) {
-  if (tab !== "granConsiglieri" || !sezioneAssenteDalDatabase("granConsiglieri")) return "";
-  const daSpostare = righeGranConsiglieri(valoreCorrenteSezione("grandiUfficiali"));
-  if (!daSpostare.length) return "";
+// Le due tabelle in una sola. Una riga già presente fra i Grandi Ufficiali non
+// si ripete: succede se un'unione precedente si è interrotta a metà.
+function unisciRigheUfficiali(ufficiali, consiglieri) {
+  const chiave = r => normalizeName(r.nome) + "|" + normalizeName(r.nomina);
+  const presenti = new Set((ufficiali || []).map(chiave));
+  return inOrdineAlfabetico([...(ufficiali || []), ...(consiglieri || []).filter(r => !presenti.has(chiave(r)))]);
+}
+
+function riquadroUnisciGranConsiglieri(tab) {
+  if (tab !== "granConsiglieri" && tab !== "grandiUfficiali") return "";
+  const consiglieri = valoreCorrenteSezione("granConsiglieri");
+  if (!consiglieri.length) return "";
   return `
     <div class="card" style="border-color:var(--accent);background:var(--accent-soft);">
-      <h3 style="margin-top:0">Sposta i Gran Consiglieri dai Grandi Ufficiali</h3>
+      <h3 style="margin-top:0">Unisci i Gran Consiglieri ai Grandi Ufficiali</h3>
       <p style="font-size:13px;margin:6px 0 10px">
-        Nella tabella dei Grandi Ufficiali ci sono ${daSpostare.length} Gran Consiglieri:
-        <strong>${daSpostare.map(r => escapeHtml(r.nome || "")).join(", ")}</strong>.
-        Il pulsante li toglie dai Grandi Ufficiali e li mette in questa tabella, a partire dal mese che sceglierai.
+        Nella tabella Gran Consiglieri ci sono ${consiglieri.length} voci:
+        <strong>${consiglieri.map(r => escapeHtml(r.nome || "")).join(", ")}</strong>.
+        Il pulsante le porta fra i Grandi Ufficiali, in ordine alfabetico, a partire dal mese che sceglierai.
       </p>
-      <button class="btn btn-primary btn-sm" onclick="chiediSpostamentoGranConsiglieri()">Sposta in Gran Consiglieri…</button>
+      <button class="btn btn-primary btn-sm" onclick="chiediUnioneGranConsiglieri()">Unisci ai Grandi Ufficiali…</button>
     </div>`;
 }
 
-function chiediSpostamentoGranConsiglieri() {
+function chiediUnioneGranConsiglieri() {
   if (state.datiFissiBozza.grandiUfficiali !== undefined || state.datiFissiBozza.granConsiglieri !== undefined) {
     toast("Ci sono modifiche non salvate su Grandi Ufficiali o Gran Consiglieri: salvale o annullale prima", "warning");
     return;
   }
   const proposta = periodoCorrente();
   openModal(`
-    <div class="modal-header"><h3>Da quando valgono i Gran Consiglieri?</h3></div>
+    <div class="modal-header"><h3>Da quando vale la tabella unica?</h3></div>
     <div class="modal-body">
       <p class="text-muted" style="font-size:13px">
-        Dal mese scelto i bollettini stamperanno la tabella <strong>Gran Consiglieri</strong> e i Grandi Ufficiali senza quei nomi.
-        I bollettini dei mesi precedenti restano come prima: Grandi Ufficiali completi e nessuna tabella Gran Consiglieri.
+        Dal mese scelto i bollettini stamperanno solo la tabella <strong>Grandi Ufficiali</strong>, con tutti i nomi in ordine alfabetico.
+        I bollettini dei mesi precedenti restano come prima.
       </p>
       <div class="flex gap-2" style="align-items:center;margin-top:12px;">
         ${selectPeriodo('dfDecorrenzaGC', proposta, 'impostaDecorrenzaScelta')}
@@ -6020,49 +6032,52 @@ function chiediSpostamentoGranConsiglieri() {
     </div>
     <div class="modal-footer flex gap-2" style="justify-content:flex-end;margin-top:16px;">
       <button class="btn btn-secondary" onclick="closeModal()">Annulla</button>
-      <button class="btn btn-primary" onclick="confermaSpostamentoGranConsiglieri()">Sposta</button>
+      <button class="btn btn-primary" onclick="confermaUnioneGranConsiglieri()">Unisci</button>
     </div>
   `);
   state._decorrenzaScelta = proposta;
 }
 
-async function confermaSpostamentoGranConsiglieri() {
+async function confermaUnioneGranConsiglieri() {
   const da = normalizzaPeriodo(state._decorrenzaScelta);
   if (!da) { toast("Decorrenza non valida", "error"); return; }
-  // Una versione dei Grandi Ufficiali successiva al mese scelto conterrebbe
-  // ancora i Gran Consiglieri e dal suo mese li stamperebbe di nuovo.
-  const ultima = decorrenzaCorrente("grandiUfficiali");
-  if (ultima && ultima !== DECORRENZA_INIZIALE && da < ultima) {
-    toast(`I Grandi Ufficiali hanno già una versione da ${etichettaPeriodo(ultima)}: scegli quel mese o uno successivo`, "error");
-    return;
+  // Una versione successiva al mese scelto, in una delle due sezioni,
+  // riporterebbe dal suo mese le due tabelle separate.
+  for (const sezione of ["grandiUfficiali", "granConsiglieri"]) {
+    const ultima = decorrenzaCorrente(sezione);
+    if (ultima && ultima !== DECORRENZA_INIZIALE && da < ultima) {
+      toast(`${getTitoloSezione(sezione)}: c'è già una versione da ${etichettaPeriodo(ultima)}. Scegli quel mese o uno successivo`, "error");
+      return;
+    }
   }
-  const righeUfficiali = datiSezionePerPeriodo("grandiUfficiali", da);
-  const consiglieri = righeGranConsiglieri(righeUfficiali);
-  if (!consiglieri.length) { toast("Nessun Gran Consigliere da spostare in quel mese", "warning"); return; }
-  const restanti = righeUfficiali.filter(r => !consiglieri.includes(r));
-  const sostituisce = versioniSezione("grandiUfficiali").some(v => v.da === da);
+  const consiglieri = datiSezionePerPeriodo("granConsiglieri", da);
+  if (!consiglieri.length) { toast("Nessun Gran Consigliere da unire in quel mese", "warning"); return; }
+  const unite = unisciRigheUfficiali(datiSezionePerPeriodo("grandiUfficiali", da), consiglieri);
+  const esiste = sezione => versioniSezione(sezione).some(v => v.da === da);
+  const sostituite = ["grandiUfficiali", "granConsiglieri"].filter(esiste).map(getTitoloSezione);
   if (!confirm(
-    `Da ${etichettaPeriodo(da)}:\n\n` +
-    `GRANDI UFFICIALI: ${restanti.map(r => r.nome).join(", ") || "(nessuno)"}\n` +
-    `GRAN CONSIGLIERI: ${consiglieri.map(r => r.nome).join(", ")}\n\n` +
-    (sostituisce ? `La versione dei Grandi Ufficiali in vigore da ${etichettaPeriodo(da)} verrà aggiornata togliendo questi nomi.\n\n` : "") +
+    `Da ${etichettaPeriodo(da)}, GRANDI UFFICIALI:\n\n` +
+    unite.map(r => `${r.nome} (${r.nomina})`).join("\n") +
+    "\n\nLa tabella Gran Consiglieri non verrà più stampata.\n\n" +
+    (sostituite.length ? `Verrà sostituita la versione già in vigore da ${etichettaPeriodo(da)}: ${sostituite.join(" e ")}.\n\n` : "") +
     "Confermi?")) return;
   closeModal();
   try {
-    // Prima la sezione nuova: se la seconda scrittura fallisse, i nomi
-    // risulterebbero in entrambe le tabelle (visibile e correggibile),
-    // mai in nessuna.
-    await salvaSezioneStorica("granConsiglieri", da, consiglieri.map(r => ({ ...r })));
-    await salvaSezioneStorica("grandiUfficiali", da, restanti.map(r => ({ ...r })), { sostituisci: sostituisce });
+    // Prima i Grandi Ufficiali: se la seconda scrittura fallisse, i nomi
+    // risulterebbero in entrambe le tabelle (visibile e correggibile
+    // ripremendo il pulsante), mai in nessuna.
+    await salvaSezioneStorica("grandiUfficiali", da, unite.map(r => ({ ...r })), { sostituisci: esiste("grandiUfficiali") });
+    await salvaSezioneStorica("granConsiglieri", da, [], { sostituisci: esiste("granConsiglieri") });
     state.datiFissiPeriodo = da;
+    state.datiFissiTab = "grandiUfficiali";
     await loadAllData();
     rerenderCurrent(true);
-    toast(`Gran Consiglieri spostati: in vigore da ${etichettaPeriodo(da)}`, "success");
+    toast(`Tabella unica dei Grandi Ufficiali: in vigore da ${etichettaPeriodo(da)}`, "success");
   } catch (e) {
-    console.error("spostamento Gran Consiglieri:", e);
+    console.error("unione Gran Consiglieri:", e);
     await loadAllData().catch(() => {});
     rerenderCurrent(true);
-    toast("Spostamento non riuscito: " + (e.message || e) + ". Controlla le due tabelle.", "error");
+    toast("Unione non riuscita: " + (e.message || e) + ". Controlla le due tabelle.", "error");
   }
 }
 
@@ -6943,23 +6958,20 @@ function renderTabelleIstituzionali(doc, periodo) {
   for (const s of sezioni) {
     // Le cariche in vigore nel mese richiesto: ristampando un bollettino
     // vecchio devono comparire i nomi in carica allora.
-    const rows = datiSezionePerPeriodo(s.key, mese);
-    if (!rows || rows.length === 0) { sezioniVuote.push(s.titolo); continue; }
+    let rows = datiSezionePerPeriodo(s.key, mese);
+    if (!rows || rows.length === 0) {
+      // I Gran Consiglieri vuoti sono la norma (stanno fra i Grandi Ufficiali),
+      // non un dato perso: niente avviso.
+      if (s.key !== "granConsiglieri") sezioniVuote.push(s.titolo);
+      continue;
+    }
+    // Sempre in ordine alfabetico, anche se una riga è stata aggiunta in fondo.
+    if (s.key === "grandiUfficiali") rows = inOrdineAlfabetico(rows);
     const colonne = COLONNE_SEZIONI_REPORT[s.key];
     const coloreBanner = hexToRgb(s.colore, COLOR_BANNER_VERDE);
     const coloreHead = hexToRgb(s.coloreHead, COLOR_HEAD_BLU);
 
-    // Verifica spazio (banner + header + almeno 1 riga)
-    if (cursorY + 30 > PAGE_H - MARGIN) {
-      doc.addPage();
-      cursorY = MARGIN;
-    }
-
-    // Banner colorato per la sezione
-    cursorY = disegnaBanner(doc, cursorY, s.titolo, coloreBanner, 9);
-
-    doc.autoTable({
-      startY: cursorY,
+    const opzioni = {
       head: [colonne.map(c => c.header)],
       body: rows.map(r => colonne.map(c => r[c.dataKey] != null ? String(r[c.dataKey]) : '')),
       theme: "grid",
@@ -6997,7 +7009,23 @@ function renderTabelleIstituzionali(doc, periodo) {
         }
         return acc;
       }, {})
-    });
+    };
+
+    // Verifica spazio (banner + header + almeno 1 riga). Una tabella che sta in
+    // una pagina non si spezza: un nome non deve restare da solo sulla pagina
+    // dopo. L'altezza vera si misura disegnandola su un documento di prova.
+    const prova = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
+    prova.autoTable({ ...opzioni, startY: MARGIN + 10 });
+    const intera = prova.getNumberOfPages() === 1;
+    const fine = cursorY + prova.lastAutoTable.finalY - MARGIN;
+    if (cursorY + 30 > PAGE_H - MARGIN || (intera && cursorY > MARGIN && fine > PAGE_H - MARGIN - 5)) {
+      doc.addPage();
+      cursorY = MARGIN;
+    }
+
+    // Banner colorato per la sezione
+    cursorY = disegnaBanner(doc, cursorY, s.titolo, coloreBanner, 9);
+    doc.autoTable({ ...opzioni, startY: cursorY });
     cursorY = doc.lastAutoTable.finalY + 8;
   }
 
