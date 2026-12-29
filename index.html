@@ -2534,6 +2534,11 @@ document.addEventListener("keydown", (e) => {
 
 function normalizeName(n) { return (n || "").trim().toUpperCase().replace(/\s+/g, ' '); }
 
+// Copia ordinata per nome. A parità di nome resta l'ordine di partenza.
+function inOrdineAlfabetico(righe, campo = "nome") {
+  return [...(righe || [])].sort((a, b) => normalizeName(a[campo]).localeCompare(normalizeName(b[campo]), "it"));
+}
+
 // Replica gli stati esatti del foglio DATABASE dell'XLSM:
 //  "OK", "OK - FLUSSO CHIUSO", "?? ATTENDI MOTIVI OSTATIVI",
 //  "?? ATTENDI C3 (Iniz/Riamm) O C2", "?? ATTENDI C3 (Regolariz) O C2",
@@ -5985,10 +5990,6 @@ async function cancellaDecorrenzaDatiFissi(sezione, decorrenza) {
    Si scrive solo da un pulsante, dopo conferma, e solo con
    salvaSezioneStorica(), come ogni altra modifica alle cariche.
    ------------------------------------------------------------ */
-function inOrdineAlfabetico(righe) {
-  return [...(righe || [])].sort((a, b) => normalizeName(a.nome).localeCompare(normalizeName(b.nome), "it"));
-}
-
 // Le due tabelle in una sola. Una riga già presente fra i Grandi Ufficiali non
 // si ripete: succede se un'unione precedente si è interrotta a metà.
 function unisciRigheUfficiali(ufficiali, consiglieri) {
@@ -6710,11 +6711,12 @@ function generaPDF(anteprima = false) {
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   doc._cursorY = MARGIN;
 
-  // Raggruppa per tipoModello, mantenendo l'ordine di TIPI_MODELLO (Standard prima, poi Speciali)
+  // Raggruppa per tipoModello, mantenendo l'ordine di TIPI_MODELLO (Standard prima, poi Speciali).
+  // Dentro ogni tabella le pratiche escono in ordine alfabetico.
   const gruppi = new Map();
   for (const tipo of TIPI_MODELLO) {
     const sub = pratiche.filter(p => p.tipoModello === tipo);
-    if (sub.length > 0) gruppi.set(tipo, sub);
+    if (sub.length > 0) gruppi.set(tipo, inOrdineAlfabetico(sub, "cognomeNome"));
   }
 
   // Per ogni tipo presente, una tabella (in continuo, senza interruzioni di pagina forzate)
@@ -6903,6 +6905,8 @@ function renderTabellaTipo(doc, tipo, pratiche) {
     head: head,
     body: body,
     theme: "grid",
+    // Una pratica non si spezza fra due pagine: nome e dati restano insieme.
+    rowPageBreak: "avoid",
     styles: {
       fontSize: 9,
       cellPadding: { top: 3, bottom: 3, left: 3, right: 3 },
